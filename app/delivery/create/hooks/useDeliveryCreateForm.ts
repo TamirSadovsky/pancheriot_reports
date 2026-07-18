@@ -8,7 +8,6 @@ import {
     findCategories,
     findItemList,
     findManufacturers,
-    getNextMarketingShipmentId,
     insertMarketingHand,
     insertMarketingMainHand,
 } from '../../actions';
@@ -21,6 +20,11 @@ import {
     patchFromTsmigRow,
     str,
 } from '../utils';
+import {
+    customerEmailFromRow,
+    customerPhoneFromRow,
+} from '@/lib/delivery-contact';
+import type { DeliverySendStep } from '../components/DeliverySendModal';
 
 const LOGIN_NEXT = '/delivery/create';
 
@@ -60,6 +64,7 @@ export function useDeliveryCreateForm() {
     const [comments, setComments] = useState('');
 
     const [lineItems, setLineItems] = useState<LineItem[]>(() => [newLineItem()]);
+    const [sendStep, setSendStep] = useState<DeliverySendStep | null>(null);
 
     const safeCarNum = useCallback((row: Record<string, unknown> | null) => {
         const raw = row?.CarNum;
@@ -373,7 +378,6 @@ export function useDeliveryCreateForm() {
 
             setSaving(true);
             try {
-                const shipmentId = await getNextMarketingShipmentId(clientId);
                 const now = new Date();
                 const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
@@ -383,9 +387,9 @@ export function useDeliveryCreateForm() {
                     Number.isFinite(parsedInternal) && parsedInternal > 0 ? parsedInternal : 1000;
                 const internalNumStr = str(selectedRow, 'InternalID').trim() || String(internalId);
 
+                // הפרוצדורה מקצה את מספר התעודה ומחזירה אותו — משתמשים בו לשמירת השורות והשליחה.
                 const mainRes = await insertMarketingMainHand({
                     clientId,
-                    shipmentId,
                     typeId: 0,
                     date,
                     time: timeStr,
@@ -414,6 +418,8 @@ export function useDeliveryCreateForm() {
                     alert(mainRes.message ?? 'שגיאה בשמירת כותרת');
                     return;
                 }
+
+                const shipmentId = mainRes.shipmentId;
 
                 for (const [lineIndex, line] of validLines.entries()) {
                     const db = line.db!;
@@ -451,7 +457,18 @@ export function useDeliveryCreateForm() {
                 }
 
                 alert('התעודה נשמרה בהצלחה');
-                router.push('/dashboard');
+                const custId = parseInt(str(selectedRow, 'CustomerID'), 10) || 0;
+                const dbPhone = customerPhoneFromRow(selectedRow);
+                const dbEmail = customerEmailFromRow(selectedRow);
+                setSendStep({
+                    shipmentId,
+                    customerId: custId,
+                    customerName: displayCustomerName,
+                    originalPhone: dbPhone,
+                    originalEmail: dbEmail,
+                    phone: phone.trim() || dbPhone,
+                    email: dbEmail,
+                });
             } finally {
                 setSaving(false);
             }
@@ -469,9 +486,18 @@ export function useDeliveryCreateForm() {
             driver,
             comments,
             phone,
-            router,
         ],
     );
+
+    const completeSendFlow = useCallback(() => {
+        setSendStep(null);
+        router.push('/dashboard');
+    }, [router]);
+
+    const skipSendFlow = useCallback(() => {
+        setSendStep(null);
+        router.push('/dashboard');
+    }, [router]);
 
     return {
         router,
@@ -539,5 +565,8 @@ export function useDeliveryCreateForm() {
         },
         handleSubmit,
         saving,
+        sendStep,
+        completeSendFlow,
+        skipSendFlow,
     };
 }

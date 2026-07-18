@@ -2,13 +2,14 @@
 
 import { ArrowRight } from 'lucide-react';
 import { CustomerSelectionSection } from './components/CustomerSelectionSection';
+import { DeliverySendModal } from './components/DeliverySendModal';
 import { OrderLineItemsSection } from './components/OrderLineItemsSection';
 import { ShipmentDetailFields } from './components/ShipmentDetailFields';
 import { useDeliveryCreateForm } from './hooks/useDeliveryCreateForm';
 
 /** Thin container: hook owns state; sections own presentation. */
 export default function CreateDeliveryNotePage() {
-    const { router, catalog, customer, shipment, lineItems, handleSubmit, saving } =
+    const { router, clientId, catalog, customer, shipment, lineItems, handleSubmit, saving, sendStep, completeSendFlow, skipSendFlow } =
         useDeliveryCreateForm();
 
     return (
@@ -55,6 +56,15 @@ export default function CreateDeliveryNotePage() {
                     </div>
                 </form>
             </main>
+
+            {sendStep && clientId != null && (
+                <DeliverySendModal
+                    clientId={clientId}
+                    step={sendStep}
+                    onClose={skipSendFlow}
+                    onComplete={completeSendFlow}
+                />
+            )}
         </div>
     );
 }

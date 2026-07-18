@@ -1,2 +1,3 @@
 [config]
-SCM_DO_BUILD_DURING_DEPLOYMENT=true
+# Build runs in GitHub Actions before deploy; avoid a second Oryx build on Azure.
+SCM_DO_BUILD_DURING_DEPLOYMENT=false

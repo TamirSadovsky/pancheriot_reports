@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { BarChart3, FileText, LogOut, ArrowRight } from 'lucide-react';
+import { BarChart3, FileText, ScrollText, ReceiptText, LogOut, ArrowRight } from 'lucide-react';
 
 /** מסך פתיחה — עיצוב כותרת ויציאה כמו /dashboard/hub */
 export default function DashboardOpeningPage() {
@@ -35,7 +35,7 @@ export default function DashboardOpeningPage() {
 
             <main className="flex-1 p-6 md:p-12 flex flex-col items-center justify-center">
                 <div
-                    className="flex flex-col sm:flex-row gap-8 md:gap-12 w-full max-w-3xl justify-center items-stretch"
+                    className="grid w-full max-w-6xl grid-cols-1 gap-8 md:gap-10 sm:grid-cols-2 lg:grid-cols-4 justify-center items-stretch"
                     dir="ltr"
                 >
                     <button
@@ -61,6 +61,32 @@ export default function DashboardOpeningPage() {
                         </div>
                         <span className="text-2xl md:text-3xl font-black text-slate-900" dir="rtl">
                             תעודת משלוח
+                        </span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => router.push('/invoice/create')}
+                        className="group flex flex-col items-center justify-center gap-6 rounded-[2.5rem] border border-gray-100 bg-white p-10 md:p-12 shadow-sm hover:shadow-2xl hover:-translate-y-2 transition-all min-h-[220px]"
+                    >
+                        <div className="p-6 rounded-full bg-slate-50 text-slate-800 group-hover:bg-slate-100 transition-colors">
+                            <ScrollText className="w-14 h-14 md:w-16 md:h-16" strokeWidth={1.5} />
+                        </div>
+                        <span className="text-2xl md:text-3xl font-black text-slate-900" dir="rtl">
+                            חשבוניות
+                        </span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => router.push('/tax-invoice/create')}
+                        className="group flex flex-col items-center justify-center gap-6 rounded-[2.5rem] border border-gray-100 bg-white p-10 md:p-12 shadow-sm hover:shadow-2xl hover:-translate-y-2 transition-all min-h-[220px]"
+                    >
+                        <div className="p-6 rounded-full bg-slate-50 text-slate-800 group-hover:bg-slate-100 transition-colors">
+                            <ReceiptText className="w-14 h-14 md:w-16 md:h-16" strokeWidth={1.5} />
+                        </div>
+                        <span className="text-2xl md:text-3xl font-black text-slate-900" dir="rtl">
+                            חשבוניות מס
                         </span>
                     </button>
                 </div>

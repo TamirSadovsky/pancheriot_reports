@@ -77,9 +77,11 @@ export default function TiresReportSettings() {
                     <button
                         type="button"
                         onClick={() => {
-                            if (typeof window !== 'undefined' && sessionStorage.getItem('tiresFrom') === 'delivery') {
+                            const from =
+                                typeof window !== 'undefined' ? sessionStorage.getItem('tiresFrom') : null;
+                            if (from === 'delivery' || from === 'invoice') {
                                 sessionStorage.removeItem('tiresFrom');
-                                router.push('/delivery');
+                                router.push(from === 'invoice' ? '/invoice' : '/delivery');
                             } else {
                                 router.push('/dashboard/hub');
                             }

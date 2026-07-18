@@ -1,6 +1,6 @@
 'use server';
 
-import { executeQuery, executeSql } from '@/lib/db';
+import { executeQuery } from '@/lib/db';
 import sql from 'mssql';
 
 function serializeRows(rows: unknown[]): Record<string, unknown>[] {
@@ -14,17 +14,6 @@ function serializeRows(rows: unknown[]): Record<string, unknown>[] {
         }
         return out;
     });
-}
-
-/** מזהה ShipmentID הבא — MAX+1 לפי ClientID (ללא טרנזקציה; בסביבה מרובת משתמשים כדאי פרוצדורה בשרת) */
-export async function getNextMarketingShipmentId(clientId: number): Promise<number> {
-    const r = await executeSql(
-        `SELECT ISNULL(MAX([ShipmentID]), 0) + 1 AS NextId FROM [dbo].[MarketingMainHand] WHERE [ClientID] = @ClientID`,
-        [{ name: 'ClientID', type: sql.Int(), value: clientId }],
-    );
-    const row = r.recordset?.[0] as { NextId?: number } | undefined;
-    const n = row?.NextId;
-    return typeof n === 'number' && Number.isFinite(n) ? n : 1;
 }
 
 export async function findCustList(clientId: number, name: string) {
@@ -147,7 +136,6 @@ export async function findTsmigimList(
  */
 export type InsertMarketingMainHandParams = {
     clientId: number;
-    shipmentId: number;
     typeId: number;
     date: string;
     time: string;
@@ -172,11 +160,14 @@ export type InsertMarketingMainHandParams = {
     scanLink: string;
 };
 
+/**
+ * שומר כותרת תעודת משלוח. הפרוצדורה מקצה את מספר התעודה (ShipmentID) פנימית
+ * (MAX+1 בתוך טרנזקציה) ומחזירה אותו כ-ShipID — משתמשים בו לשמירת השורות.
+ */
 export async function insertMarketingMainHand(p: InsertMarketingMainHandParams) {
     try {
-        await executeQuery('InsertMarketingMainHand', [
+        const result = (await executeQuery('InsertMarketingMainHand', [
             { name: 'ClientID', type: sql.Int, value: p.clientId },
-            { name: 'ShipmentID', type: sql.Int, value: p.shipmentId },
             { name: 'TypeID', type: sql.Int, value: p.typeId },
             { name: 'Date', type: sql.NVarChar(10), value: p.date },
             { name: 'Time', type: sql.NVarChar(10), value: p.time },
@@ -199,8 +190,12 @@ export async function insertMarketingMainHand(p: InsertMarketingMainHandParams) 
             { name: 'BodyNum', type: sql.NVarChar(25), value: p.bodyNum.slice(0, 25) },
             { name: 'PhoneN', type: sql.NVarChar(50), value: p.phoneN.slice(0, 50) },
             { name: 'ScanLink', type: sql.NVarChar(500), value: p.scanLink.slice(0, 500) },
-        ]);
-        return { success: true as const };
+        ])) as { recordset?: Array<{ ShipID?: number }> };
+        const shipmentId = Number(result.recordset?.[0]?.ShipID);
+        if (!Number.isFinite(shipmentId) || shipmentId <= 0) {
+            return { success: false as const, message: 'הפרוצדורה לא החזירה מספר תעודה' };
+        }
+        return { success: true as const, shipmentId };
     } catch (e: unknown) {
         const msg = e instanceof Error ? e.message : String(e);
         console.error('insertMarketingMainHand:', msg);

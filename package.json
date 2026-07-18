@@ -8,14 +8,20 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "node scripts/start.mjs",
+    "start:prebuilt": "next start",
     "lint": "eslint"
   },
   "dependencies": {
+    "@azure/storage-blob": "^12.31.0",
+    "@pdf-lib/fontkit": "^1.1.1",
     "@tanstack/react-query": "^5.90.21",
+    "bidi-js": "^1.0.3",
     "lucide-react": "^0.575.0",
     "mssql": "^12.2.0",
     "next": "16.1.6",
+    "nodemailer": "^8.0.10",
+    "pdf-lib": "^1.17.1",
     "react": "19.2.3",
     "react-dom": "19.2.3"
   },
@@ -23,10 +29,12 @@
     "@tailwindcss/postcss": "^4",
     "@types/mssql": "^9.1.9",
     "@types/node": "^20",
+    "@types/nodemailer": "^8.0.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.1.6",
+    "pdf-to-img": "^6.1.0",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

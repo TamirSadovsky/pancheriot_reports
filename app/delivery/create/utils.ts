@@ -17,6 +17,22 @@ export function num(row: Record<string, unknown> | null, key: string, fallback =
     return Number.isFinite(n) ? n : fallback;
 }
 
+/** מספר ראשון תקף מרשומת SQL (תעודת משלוח: Price) */
+export function numFromRow(
+    row: Record<string, unknown> | null,
+    fallback = 0,
+    ...keys: string[]
+): number {
+    if (!row) return fallback;
+    for (const k of keys) {
+        const v = row[k];
+        if (v == null) continue;
+        const n = typeof v === 'number' ? v : parseFloat(String(v));
+        if (Number.isFinite(n)) return n;
+    }
+    return fallback;
+}
+
 export function qml(row: Record<string, unknown> | null): number | null {
     if (!row) return null;
     const keys = ['QuntInML', 'quntinML', 'Quntities', 'Quantity', 'quantity'];
@@ -76,10 +92,11 @@ export function patchFromInvoiceRow(
 ): Partial<LineItem> {
     const sort = Math.floor(num(row, 'SortOrder'));
     const desc = str(row, 'Description');
+    const price = numFromRow(row, 0, 'Price', 'price');
     return {
         productId: `inv-${listIndex}`,
         productSource: 'invoice',
-        price: 0,
+        price,
         discount: 0,
         itemCode: String(sort),
         barcode: '—',
@@ -91,7 +108,7 @@ export function patchFromInvoiceRow(
             desId: sort,
             item: desc,
             itemId: 0,
-            basePrice: 0,
+            basePrice: price,
             manufactId: 0,
             workType: 0,
         },
