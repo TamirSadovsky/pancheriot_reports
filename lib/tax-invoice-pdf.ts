@@ -5,6 +5,7 @@ import fontkit from '@pdf-lib/fontkit';
 import bidiFactory from 'bidi-js';
 import sql from 'mssql';
 import { executeSql } from './db';
+import { formatLineItemDescription, LINE_DESCRIPTION_PDF_MAX } from './pdf-line-description';
 
 const bidi = bidiFactory();
 
@@ -125,7 +126,7 @@ export async function renderTaxInvoicePdf(data: TaxInvoiceData): Promise<Generat
         const price = toNum(row.Price);
         const total = toNum(row.TotalPrice);
         return {
-            description: str(row, 'GenerlDes', 'Item'),
+            description: formatLineItemDescription(str(row, 'Item'), str(row, 'GenerlDes')),
             quantity: row.Quntities != null ? String(row.Quntities) : '',
             itemPrice: Number.isFinite(price) ? price.toFixed(2) : '',
             totalPrice: Number.isFinite(total) ? total.toFixed(2) : '',
@@ -219,9 +220,9 @@ export async function renderTaxInvoicePdf(data: TaxInvoiceData): Promise<Generat
 
     // ---- קואורדינטות בסיס (כמו תעודת משלוח). כוונן דרך /tax-invoice/pdf-test ----
     if (head.InvoiceID != null) drawHe(head.InvoiceID, 167, 735);
-    if (str(client, 'ClientName')) drawHe(str(client, 'ClientName'), 330,713);
+    if (str(client, 'ClientName')) drawHe(str(client, 'ClientName'), 330, 713);
 
-    // בלוק "לכבוד": שם לקוח / כתובת / מספר זיהוי (ח.פ/ע.מ). כוונן מיקום דרך עמוד הבדיקה.
+    // בלוק "לכבוד": שם לקוח מה-UI (CostomerName) / כתובת / מספר זיהוי. כוונן דרך /tax-invoice/pdf-test.
     if (customerName) drawHe(customerName, 150, 690, 7);
     if (str(head, 'Address')) drawHe(str(head, 'Address'), 330, 690, 9);
     // ח.פ/ע.מ של הלקוח נשמר ב-DepID בפרוצדורת השמירה
@@ -274,7 +275,7 @@ export async function renderTaxInvoicePdf(data: TaxInvoiceData): Promise<Generat
     const rowPositions = [642, 619, 595, 570, 545, 520, 497, 472];
     items.slice(0, rowPositions.length).forEach((item, i) => {
         const y = rowPositions[i];
-        if (item.description) drawHe(item.description.slice(0, 34), 330, y + 5, 11);
+        if (item.description) drawHe(item.description.slice(0, LINE_DESCRIPTION_PDF_MAX), 330, y + 5, 11);
         if (item.quantity) drawHe(item.quantity, 366, y + 5);
         if (item.itemPrice) drawHe(item.itemPrice, 150, y + 5);
         if (item.totalPrice) drawHe(item.totalPrice, 64, y + 5);

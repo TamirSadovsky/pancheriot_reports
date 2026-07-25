@@ -14,3 +14,9 @@ export const FIELD_INPUT_CLASS =
     'w-full bg-white border-2 border-gray-200 rounded-xl p-3 text-lg font-medium text-black outline-none transition-all focus:border-slate-800';
 
 export const SELECT_INPUT_CLASS = `${FIELD_INPUT_CLASS} cursor-pointer appearance-none pl-10`;
+
+/**
+ * מקסימום תווים להערות פריט (GenerlDes).
+ * ב-PDF מחוברים: שם מוצר + רווח + הערות.
+ */
+export const LINE_NOTES_MAX_LENGTH = 40;

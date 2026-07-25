@@ -315,7 +315,7 @@ export function InvoicePaymentModal({
             role="dialog"
             aria-modal="true"
         >
-            <div className="flex h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
+            <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
                 {/* כותרת */}
                 <div className="flex items-start justify-between gap-3 border-b p-5">
                     <div>
@@ -380,8 +380,9 @@ export function InvoicePaymentModal({
                         })}
                     </div>
 
-                    {/* שדות לפי אמצעי תשלום — גובה קבוע כדי שהמודל לא ישנה גודל במעבר בין סוגים */}
-                    <div className="min-h-[190px]">
+                    {/* שדות לפי אמצעי תשלום */}
+                    {(method === 'credit' || method === 'check' || method === 'transfer') && (
+                    <div>
                     {method === 'credit' && (
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <Field label="סוג כרטיס אשראי">
@@ -523,6 +524,7 @@ export function InvoicePaymentModal({
                         </Field>
                     )}
                     </div>
+                    )}
 
                     {/* סכום */}
                     <div className="rounded-xl border-2 border-slate-200 bg-slate-50 p-4">

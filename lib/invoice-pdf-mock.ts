@@ -28,14 +28,16 @@ export function getMockInvoiceData(paymentTypes: number[] = [2, 3]): InvoicePdfD
     // שורות כמו בחשבונית 7005: ס"ה 6450 → מע"מ 1161 → סה"כ 7611
     const lines: Record<string, unknown>[] = [
         {
-            GenerlDes: 'ראן פלאט מקורי',
+            Item: 'ראן פלאט מקורי',
+            GenerlDes: '',
             Quntities: 4,
             Price: 1500,
             TotalPrice: 6000,
             WorkTypeID: 1,
         },
         {
-            GenerlDes: 'חילוץ העבודה בוצע ב31/12/24',
+            Item: 'חילוץ',
+            GenerlDes: 'באר שבע',
             Quntities: 1,
             Price: 450,
             TotalPrice: 450,

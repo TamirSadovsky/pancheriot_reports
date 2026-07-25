@@ -41,6 +41,19 @@ function toInt(v: unknown): number {
     return Number.isFinite(n) ? n : 0;
 }
 
+/** YYYY-MM-DD או Date → DD.MM.YYYY (פורמט ז.פ בחשבונית). */
+function formatZpForDb(dueDate: string | undefined): string {
+    if (!dueDate?.trim()) return '';
+    const text = dueDate.trim();
+    const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (iso) return `${iso[3]}.${iso[2]}.${iso[1]}`;
+    const dmy = text.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})/);
+    if (dmy) {
+        return `${dmy[1].padStart(2, '0')}.${dmy[2].padStart(2, '0')}.${dmy[3]}`;
+    }
+    return text.slice(0, 20);
+}
+
 /** ממפה PaymentEntry ל-input של שמירת תשלום בשרת. */
 export function entryToRowInput(entry: PaymentEntry): PaymentRowInput {
     const base: PaymentRowInput = {
@@ -69,7 +82,7 @@ export function entryToRowInput(entry: PaymentEntry): PaymentRowInput {
             base.bankId = toInt(entry.bank);
             base.branchId = toInt(entry.branch);
             base.accountNum = (entry.accountNum ?? '').slice(0, 50);
-            base.zp = (entry.dueDate ?? '').slice(0, 20);
+            base.zp = formatZpForDb(entry.dueDate);
             break;
         case 'transfer':
             base.bankId = toInt(entry.bank);

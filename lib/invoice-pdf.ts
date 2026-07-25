@@ -5,6 +5,7 @@ import fontkit from '@pdf-lib/fontkit';
 import bidiFactory from 'bidi-js';
 import sql from 'mssql';
 import { executeSql } from './db';
+import { formatLineItemDescription, LINE_DESCRIPTION_PDF_MAX } from './pdf-line-description';
 
 const bidi = bidiFactory();
 
@@ -62,12 +63,20 @@ function formatDateLeadingZeros(value: unknown): string {
     if (value instanceof Date) {
         d = value;
     } else {
-        const text = String(value);
-        const parsed = new Date(text);
-        if (!Number.isNaN(parsed.getTime())) d = parsed;
-        else {
-            const m = text.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-            if (m) d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+        const text = String(value).trim();
+        // YYYY-MM-DD (מ־input type=date) — פרסור מקומי בלי הזזת timezone
+        const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (iso) {
+            d = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+        } else {
+            // DD.MM.YYYY או DD/MM/YYYY
+            const dmy = text.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})/);
+            if (dmy) {
+                d = new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
+            } else {
+                const parsed = new Date(text);
+                if (!Number.isNaN(parsed.getTime())) d = parsed;
+            }
         }
     }
     if (!d || Number.isNaN(d.getTime())) return String(value);
@@ -181,7 +190,7 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<GeneratedI
         const price = toNum(row.Price);
         const total = toNum(row.TotalPrice);
         return {
-            description: str(row, 'GenerlDes', 'Item'),
+            description: formatLineItemDescription(str(row, 'Item'), str(row, 'GenerlDes')),
             quantity: row.Quntities != null ? String(row.Quntities) : '',
             itemPrice: Number.isFinite(price) ? price.toFixed(2) : '',
             totalPrice: Number.isFinite(total) ? total.toFixed(2) : '',
@@ -275,7 +284,8 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<GeneratedI
     // ---- קואורדינטות ייעודיות לחשבונית רגילה (invoice-template.pdf) ----
     // נקודת התחלה — כוונן דרך /invoice/pdf-test (לא דרך tax-invoice-pdf.ts)
     if (head.InvoiceID != null) drawHe(head.InvoiceID, 130, 735);
-    if (str(client, 'ClientName')) drawHe(str(client, 'ClientName'), 270, 713);
+    // שם לקוח — מה-UI (CostomerName בכותרת), לא ClientName מ-ClientsList
+    if (customerName) drawHe(customerName, 270, 713);
     // not needed according to Avi
     //if (customerName) drawHe(customerName, 150, 690, 7);
     // not needed according to Avi
@@ -338,7 +348,7 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<GeneratedI
         }
         if (paymentDetails.zp) {
             const p = PAYMENT_FIELD_POS.zp;
-            drawHe(paymentDetails.zp, p.x, p.y, p.size);
+            drawHe(formatDateLeadingZeros(paymentDetails.zp) || paymentDetails.zp, p.x, p.y, p.size);
         }
     }
 
@@ -375,7 +385,7 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<GeneratedI
     const rowPositions = [642, 619, 595, 570, 545, 520, 497, 472];
     items.slice(0, rowPositions.length).forEach((item, i) => {
         const y = rowPositions[i];
-        if (item.description) drawHe(item.description.slice(0, 34), 330, y, 11);
+        if (item.description) drawHe(item.description.slice(0, LINE_DESCRIPTION_PDF_MAX), 330, y, 11);
         if (item.quantity) drawHe(item.quantity, 366, y);
         if (item.itemPrice) drawHe(item.itemPrice, 150, y);
         if (item.totalPrice) drawHe(item.totalPrice, 64, y);
@@ -459,8 +469,9 @@ async function fetchInvoiceData(clientId: number, invoiceId: number): Promise<In
             if (Number.isFinite(checkNum) && checkNum > 0) {
                 paymentDetails.checkNum = String(Math.round(checkNum));
             }
-            const zp = str(checkRow, 'ZP');
-            if (zp) paymentDetails.zp = zp;
+            // ZP עלול להגיע כ-Date מה-DB — תמיד לפורמט DD.MM.YYYY
+            const zpFormatted = formatDateLeadingZeros(checkRow.ZP ?? checkRow.Zp);
+            if (zpFormatted) paymentDetails.zp = zpFormatted;
         }
     } catch (e) {
         console.warn(

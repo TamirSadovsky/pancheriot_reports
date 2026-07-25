@@ -2,8 +2,12 @@
 
 import { executeQuery, executeSql } from '@/lib/db';
 import {
+    AllocationRequestError,
+    allocationUserMessage,
     INVOICE_TYPE,
+    parseSoftTalkFailure,
     requestAllocationNumber,
+    type SoftTalkFailure,
     type SoftTalkInvoiceType,
 } from '@/lib/invoice-allocation';
 import sql from 'mssql';
@@ -40,13 +44,24 @@ export async function findCustFromCar(clientId: number, carNum: string) {
     }
 }
 
+/** FindCategories sometimes returns the same GroupId twice (e.g. ClientID 7) — keep first. */
+function dedupeCategoriesByGroupId(rows: Record<string, unknown>[]): Record<string, unknown>[] {
+    const seen = new Set<string>();
+    return rows.filter((row) => {
+        const id = String(row.GroupId ?? '').trim();
+        if (!id || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+    });
+}
+
 export async function findCategories(clientId: number) {
     try {
         const result = (await executeQuery('FindCategories', [
             { name: 'ClientID', type: sql.Int, value: clientId },
         ])) as { recordsets?: unknown[][] };
         const raw = result.recordsets?.[0] ?? [];
-        return { success: true as const, rows: serializeRows(raw) };
+        return { success: true as const, rows: dedupeCategoriesByGroupId(serializeRows(raw)) };
     } catch (e: unknown) {
         const msg = e instanceof Error ? e.message : String(e);
         console.error('findCategories:', msg);
@@ -487,7 +502,7 @@ export async function insertPaymentsHand(p: InsertPaymentsHandParams) {
             { name: 'BankID', type: sql.SmallInt(), value: p.bankId },
             { name: 'BranchID', type: sql.Int(), value: p.branchId },
             { name: 'AccountNum', type: sql.NVarChar(50), value: p.accountNum.slice(0, 50) },
-            { name: 'ZP', type: sql.NVarChar(20), value: p.zp.slice(0, 20) },
+            { name: 'ZP', type: sql.NVarChar(20), value: String(p.zp ?? '').slice(0, 20) },
             { name: 'CreditCardName', type: sql.NVarChar(20), value: p.creditCardName.slice(0, 20) },
             { name: 'CredId', type: sql.NVarChar(50), value: p.credId.slice(0, 50) },
             { name: 'Amount', type: sql.Float(), value: p.amount },
@@ -637,17 +652,31 @@ export type RequestAndSaveAllocationParams = {
  * מבקש מספר הקצאה מ-Soft-Talk ושומר:
  * 17 ספרות ראשונות → ConfirmationNumber
  * 9 ספרות אחרונות → ConfirmationNumber9
+ *
+ * בכל כישלון — נשמרת רשומה ב-[Failed_invoices] ומוחזרת הודעה למשתמש.
  */
 export async function requestAndSaveAllocation(params: RequestAndSaveAllocationParams): Promise<
     | { success: true; confirmationNumber: string; confirmationNumber9: string; full: string }
     | { success: false; message: string }
 > {
+    const invoiceType: SoftTalkInvoiceType =
+        params.docType === 'taxInvoice' ? INVOICE_TYPE.TAX_DEBIT : INVOICE_TYPE.RECEIPT;
+
     try {
         const creds = await getClientAllocationCredentials(params.clientId);
-        if (!creds.success) return creds;
-
-        const invoiceType: SoftTalkInvoiceType =
-            params.docType === 'taxInvoice' ? INVOICE_TYPE.TAX_DEBIT : INVOICE_TYPE.RECEIPT;
+        if (!creds.success) {
+            await insertFailedInvoice({
+                clientId: params.clientId,
+                invoiceId: params.invoiceId,
+                invoiceType,
+                errorId: 0,
+                errorDes: creds.message,
+            });
+            return {
+                success: false,
+                message: 'לא נוצר מספר הקצאה עקב שגיאה',
+            };
+        }
 
         const split = await requestAllocationNumber({
             token: creds.token,
@@ -675,8 +704,53 @@ export async function requestAndSaveAllocation(params: RequestAndSaveAllocationP
             full: split.full,
         };
     } catch (e: unknown) {
-        const msg = e instanceof Error ? e.message : String(e);
-        console.error('requestAndSaveAllocation:', msg);
-        return { success: false, message: msg };
+        const failure: SoftTalkFailure =
+            e instanceof AllocationRequestError
+                ? e.failure
+                : parseSoftTalkFailure(null, e instanceof Error ? e.message : String(e));
+
+        console.error('requestAndSaveAllocation:', failure.errorDes);
+        await insertFailedInvoice({
+            clientId: params.clientId,
+            invoiceId: params.invoiceId,
+            invoiceType,
+            errorId: failure.errorId,
+            errorDes: failure.errorDes,
+        });
+        return { success: false, message: allocationUserMessage(failure) };
+    }
+}
+
+/** שומר שגיאת הקצאה/חשבונית ב-Failed_invoices (כל השדות int חוץ מ-ErrorDes). */
+async function insertFailedInvoice(params: {
+    clientId: number;
+    invoiceId: number;
+    invoiceType: number;
+    errorId: number;
+    errorDes: string;
+}): Promise<void> {
+    try {
+        await executeSql(
+            `INSERT INTO [dbo].[Failed_invoices]
+                ([ClientID], [InvoiceID], [InvoiceType], [ErrorID], [ErrorDes])
+             VALUES
+                (@ClientID, @InvoiceID, @InvoiceType, @ErrorID, @ErrorDes)`,
+            [
+                { name: 'ClientID', type: sql.Int(), value: params.clientId },
+                { name: 'InvoiceID', type: sql.Int(), value: params.invoiceId },
+                { name: 'InvoiceType', type: sql.Int(), value: params.invoiceType },
+                { name: 'ErrorID', type: sql.Int(), value: params.errorId },
+                {
+                    name: 'ErrorDes',
+                    type: sql.NVarChar(500),
+                    value: (params.errorDes || 'Unknown error').slice(0, 500),
+                },
+            ],
+        );
+    } catch (e: unknown) {
+        console.error(
+            'insertFailedInvoice:',
+            e instanceof Error ? e.message : e,
+        );
     }
 }

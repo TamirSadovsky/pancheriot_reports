@@ -14,6 +14,7 @@ import {
     saveCreditInvoiceLine,
 } from '../../actions';
 import type { CategoryOption, LineItem } from '../types';
+import { LINE_NOTES_MAX_LENGTH } from '../constants';
 import { lineTotal, newLineItem, num, patchFromInvoiceRow, patchFromTsmigRow, str } from '../utils';
 
 /** שלב צורת תשלום שנפתח לאחר שמירת חשבונית חדשה. */
@@ -100,18 +101,19 @@ export function useInvoiceCreateForm(options?: UseInvoiceCreateFormOptions) {
         void (async () => {
             const catRes = await findCategories(clientId);
             if (catRes.success) {
-                setCategoryOptions(
-                    catRes.rows
+                const cats = catRes.rows
                         .map((row) => ({
                             id: String(row.GroupId ?? ''),
                             label: String(row.Description ?? row.GroupId ?? ''),
                             itemBox: Boolean(row.ItemBox),
                         }))
-                        .filter((c) => c.id !== ''),
-                );
+                        .filter((c) => c.id !== '');
+                setCategoryOptions(cats);
             }
             const mfr = await findManufacturers(clientId);
-            if (mfr.success) setManufacturers(mfr.rows);
+            if (mfr.success) {
+                setManufacturers(mfr.rows);
+            }
         })();
     }, [clientId]);
 
@@ -444,11 +446,13 @@ export function useInvoiceCreateForm(options?: UseInvoiceCreateFormOptions) {
                     const disc = line.discount;
                     const total = lineTotal(qty, unit, disc);
                     invoiceTotal += total;
+                    const vatRate = 18;
+                    const vat = Math.round(total * (vatRate / 100) * 100) / 100;
                     const lineParams = {
                         clientId,
                         invoiceId,
                         workTypeId: lineIndex + 1,
-                        generlDes: (line.description || db.generlDes).slice(0, 100),
+                        generlDes: line.description.trim().slice(0, LINE_NOTES_MAX_LENGTH),
                         desId: db.desId,
                         barCode: line.barcode === '—' ? '' : line.barcode.slice(0, 20),
                         item: db.item.slice(0, 100),
@@ -458,8 +462,8 @@ export function useInvoiceCreateForm(options?: UseInvoiceCreateFormOptions) {
                         discount: disc,
                         price: unit,
                         totalPrice: total,
-                        vat: 0,
-                        vatRate: 0,
+                        vat,
+                        vatRate,
                         manufactId: db.manufactId,
                         wearhouseNum: 0,
                         w1Id: 0,

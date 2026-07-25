@@ -2,7 +2,7 @@
 
 import { ChevronDown, ChevronUp, Loader2, Plus, Trash2 } from 'lucide-react';
 import type { CategoryOption, LineItem } from '../types';
-import { FIELD_INPUT_CLASS, SELECT_INPUT_CLASS } from '../constants';
+import { FIELD_INPUT_CLASS, LINE_NOTES_MAX_LENGTH, SELECT_INPUT_CLASS } from '../constants';
 import { num, str } from '../utils';
 import { InventorySearchModal } from './InventorySearchModal';
 
@@ -159,13 +159,24 @@ export function OrderLineItemsSection({
                             </div>
 
                             <div>
-                                <label className="mb-1 block text-sm font-bold text-slate-600">תאור / הערות</label>
+                                <div className="mb-1 flex items-center justify-between gap-2">
+                                    <label className="block text-sm font-bold text-slate-600">
+                                        תאור / הערות
+                                    </label>
+                                    <span className="text-xs font-medium text-slate-400 tabular-nums">
+                                        {line.description.length}/{LINE_NOTES_MAX_LENGTH}
+                                    </span>
+                                </div>
                                 <textarea
                                     value={line.description}
                                     onChange={(e) =>
-                                        updateLineItem(line.id, { description: e.target.value })
+                                        updateLineItem(line.id, {
+                                            description: e.target.value.slice(0, LINE_NOTES_MAX_LENGTH),
+                                        })
                                     }
+                                    maxLength={LINE_NOTES_MAX_LENGTH}
                                     rows={3}
+                                    placeholder="יתווסף לשם המוצר בחשבונית (למשל: באר שבע)"
                                     className={`${FIELD_INPUT_CLASS} min-h-[80px] resize-y text-base`}
                                 />
                             </div>

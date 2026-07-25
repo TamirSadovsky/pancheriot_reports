@@ -148,6 +148,117 @@ export function splitAllocationNumber(full26: string): AllocationSplit {
     };
 }
 
+/** קוד Soft-Talk לשגיאת ח.פ / ת.ז לקוח */
+export const SOFT_TALK_ERROR_CUSTOMER_VAT = 432;
+
+export type SoftTalkFailure = {
+    /** קוד שגיאה מספרי (0 אם אין) */
+    errorId: number;
+    /** תיאור לשמירה ב-DB */
+    errorDes: string;
+    /** האם זו שגיאת ח.פ/ת.ז של הלקוח */
+    isCustomerVatError: boolean;
+};
+
+/** מחלץ פרטי שגיאה מתשובת Soft-Talk (או מטקסט כללי). */
+export function parseSoftTalkFailure(payload: unknown, fallbackText = ''): SoftTalkFailure {
+    const raw =
+        typeof payload === 'string'
+            ? payload
+            : payload != null
+              ? JSON.stringify(payload)
+              : fallbackText;
+
+    let errorId = 0;
+    let errorDes = '';
+    let isCustomerVatError = false;
+
+    const dig = (obj: unknown): void => {
+        if (!obj || typeof obj !== 'object') return;
+        const rec = obj as Record<string, unknown>;
+
+        // {"status":400,"message":{"errors":[{"code":432,"message":"..."}]}}
+        const message = rec.message;
+        if (message && typeof message === 'object') {
+            const errors = (message as Record<string, unknown>).errors;
+            if (Array.isArray(errors)) {
+                for (const err of errors) {
+                    if (!err || typeof err !== 'object') continue;
+                    const e = err as Record<string, unknown>;
+                    const code = Number(e.code);
+                    const msg = String(e.message ?? '').trim();
+                    const param = String(e.param ?? '').toLowerCase();
+                    if (Number.isFinite(code) && code > 0 && errorId === 0) errorId = Math.round(code);
+                    if (msg && !errorDes) errorDes = msg;
+                    if (
+                        code === SOFT_TALK_ERROR_CUSTOMER_VAT ||
+                        /customer[_\s]?vat/i.test(msg) ||
+                        param === 'customer_vat_number'
+                    ) {
+                        isCustomerVatError = true;
+                        if (Number.isFinite(code) && code > 0) errorId = Math.round(code);
+                        if (msg) errorDes = msg;
+                    }
+                }
+            }
+        }
+
+        // {"error":"DB token error or Expired","token":{"token":"TOKEN_EXPIRED"},...}
+        if (typeof rec.error === 'string' && rec.error.trim() && !errorDes) {
+            errorDes = rec.error.trim();
+        }
+        const tokenObj = rec.token;
+        if (tokenObj && typeof tokenObj === 'object') {
+            const t = String((tokenObj as Record<string, unknown>).token ?? '');
+            if (/TOKEN_EXPIRED/i.test(t)) {
+                if (!errorDes) errorDes = 'TOKEN_EXPIRED';
+                if (errorId === 0) errorId = 401;
+            }
+        }
+        if (typeof rec.error === 'string' && /token not found|79/i.test(rec.error)) {
+            if (errorId === 0) errorId = 79;
+            if (!errorDes) errorDes = rec.error;
+        }
+    };
+
+    if (payload && typeof payload === 'object') {
+        dig(payload);
+    } else if (typeof payload === 'string') {
+        try {
+            dig(JSON.parse(payload));
+        } catch {
+            // ignore
+        }
+    }
+
+    if (!errorDes) {
+        errorDes = (raw || fallbackText || 'Soft-Talk allocation failed').slice(0, 500);
+    }
+    if (/customer[_\s]?vat|customer vat number is incorrect/i.test(errorDes)) {
+        isCustomerVatError = true;
+        if (errorId === 0) errorId = SOFT_TALK_ERROR_CUSTOMER_VAT;
+    }
+
+    return { errorId, errorDes: errorDes.slice(0, 500), isCustomerVatError };
+}
+
+/** הודעה למשתמש לפי סוג שגיאת ההקצאה. */
+export function allocationUserMessage(failure: SoftTalkFailure): string {
+    if (failure.isCustomerVatError) {
+        return 'לא נוצר מספר הקצאה עקב שגיאה בח.פ של הלקוח';
+    }
+    return 'לא נוצר מספר הקצאה עקב שגיאה';
+}
+
+export class AllocationRequestError extends Error {
+    readonly failure: SoftTalkFailure;
+    constructor(failure: SoftTalkFailure) {
+        super(allocationUserMessage(failure));
+        this.name = 'AllocationRequestError';
+        this.failure = failure;
+    }
+}
+
 /**
  * קורא ל-Soft-Talk ומחזיר פיצול של מספר ההקצאה ל-17+9.
  * לא שומר ל-DB — רק קריאת ה-API.
@@ -157,7 +268,11 @@ export async function requestAllocationNumber(
 ): Promise<AllocationSplit> {
     const token = params.token.trim();
     if (!token) {
-        throw new Error('חסר טוקן הקצאה ללקוח (ClientsList.Token)');
+        throw new AllocationRequestError({
+            errorId: 0,
+            errorDes: 'חסר טוקן הקצאה ללקוח (ClientsList.Token)',
+            isCustomerVatError: false,
+        });
     }
 
     const amounts = calcAllocationAmounts(params.linesNetTotal);
@@ -184,7 +299,7 @@ export async function requestAllocationNumber(
     console.log('[Soft-Talk] request', {
         url,
         tokenLen: token.length,
-        tokenPreview: `${token.slice(0, 20)}…`,
+        token,
         body,
     });
 
@@ -212,15 +327,21 @@ export async function requestAllocationNumber(
         // תשובה כטקסט גולמי — ננסה לחלץ 26 ספרות
     }
 
-    if (!res.ok) {
-        const snippet = rawText.slice(0, 300);
-        throw new Error(`בקשת מספר הקצאה נכשלה (${res.status}): ${snippet}`);
-    }
-
     const digits = extractAllocationDigits(parsed);
-    if (!digits) {
-        throw new Error(`לא נמצא מספר הקצאה (26 ספרות) בתשובה: ${rawText.slice(0, 300)}`);
+    if (digits) {
+        return splitAllocationNumber(digits);
     }
 
-    return splitAllocationNumber(digits);
+    // אין מספר הקצאה — מפרקים את השגיאה מ-Soft-Talk (גם כש-HTTP 200)
+    const parsedFailure = parseSoftTalkFailure(parsed, rawText);
+    throw new AllocationRequestError({
+        errorId:
+            parsedFailure.errorId > 0
+                ? parsedFailure.errorId
+                : !res.ok
+                  ? res.status
+                  : 0,
+        errorDes: (parsedFailure.errorDes || rawText || `HTTP ${res.status}`).slice(0, 500),
+        isCustomerVatError: parsedFailure.isCustomerVatError,
+    });
 }

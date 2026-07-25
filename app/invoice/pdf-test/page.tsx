@@ -9,7 +9,7 @@ const PREVIEW_PATH = '/invoice/pdf-test/preview';
 /** השדות שמצוירים על ה-template — לעזרה ויזואלית בכיוונון (לפי חשבונית 7005). */
 const FIELD_REFERENCE: { label: string; value: string; note: string }[] = [
     { label: 'חשבונית מספר', value: '7005', note: 'InvoiceID — drawHe ב-invoice-pdf.ts' },
-    { label: 'שם לקוח / עסק', value: 'מוטי צמיגים', note: 'ClientName' },
+    { label: 'שם לקוח', value: 'מוטי צמיגים', note: 'CostomerName מה-UI (לא ClientName)' },
     { label: 'סוג רכב', value: 'סוזוקי', note: 'TypeOfCar' },
     { label: 'מספר רכב', value: '2077731', note: 'CarNum' },
     { label: 'ק"מ', value: '125000', note: 'Kil' },

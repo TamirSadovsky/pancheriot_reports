@@ -55,13 +55,24 @@ export async function findCustFromCar(clientId: number, carNum: string) {
     }
 }
 
+/** FindCategories sometimes returns the same GroupId twice (e.g. ClientID 7) — keep first. */
+function dedupeCategoriesByGroupId(rows: Record<string, unknown>[]): Record<string, unknown>[] {
+    const seen = new Set<string>();
+    return rows.filter((row) => {
+        const id = String(row.GroupId ?? '').trim();
+        if (!id || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+    });
+}
+
 export async function findCategories(clientId: number) {
     try {
         const result = (await executeQuery('FindCategories', [
             { name: 'ClientID', type: sql.Int, value: clientId },
         ])) as { recordsets?: unknown[][] };
         const raw = result.recordsets?.[0] ?? [];
-        return { success: true as const, rows: serializeRows(raw) };
+        return { success: true as const, rows: dedupeCategoriesByGroupId(serializeRows(raw)) };
     } catch (e: unknown) {
         const msg = e instanceof Error ? e.message : String(e);
         console.error('findCategories:', msg);
